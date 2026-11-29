@@ -39,3 +39,16 @@ class EquipmentRequestRead(SQLModel):
 
 class EquipmentRequestValidate(SQLModel):
     status: EquipmentRequestStatus
+    justification: Optional[str] = None
+
+
+class EquipmentRequestAuditRead(SQLModel):
+    id: int
+    equipment_request_id: int
+
+    old_status: Optional[EquipmentRequestStatus]
+    new_status: EquipmentRequestStatus
+
+    changed_by_user_id: int
+    reason: Optional[str]
+    changed_at: datetime
