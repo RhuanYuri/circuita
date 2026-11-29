@@ -8,7 +8,10 @@ from app.db.session import create_db_and_tables
 from app.models.user import User
 from app.models.maintenance_request import MaintenanceRequest
 from app.models.equipment import Equipment
-from app.models.equipment_request import EquipmentRequest
+from app.models.equipment_request import (
+    EquipmentRequest,
+    EquipmentRequestStatusAudit,
+)
 from app.models.notification import Notification
 
 from app.api.users import router as users_router
