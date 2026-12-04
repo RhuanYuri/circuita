@@ -5,12 +5,13 @@ from datetime import datetime, timezone
 from app.services.notification import create_notifications
 
 from app.db.session import get_session
+from app.models.equipment import Equipment
 from app.models.maintenance_request import MaintenanceRequest
 from app.models.user import User
 from app.api.deps import (
     require_requester_roles,
     require_viewer_roles,
-    require_itf,
+    require_equipment_manager_roles,
     get_current_active_user,
 )
 
@@ -21,10 +22,31 @@ from app.schemas.maintenance_request import (
     MaintenanceRequestTechnicalUpdate,
 )
 
-from app.models.enums import MaintenanceRequestStatus
+from app.models.enums import (
+    MaintenanceRequestStatus,
+    EquipmentLocation,
+    UserRole,
+)
 
 
 router = APIRouter(prefix="/maintenance-requests", tags=["Maintenance Requests"])
+
+
+def can_manage_maintenance_request(
+    current_user: User,
+    request: MaintenanceRequest,
+) -> bool:
+    if current_user.role == UserRole.ITF:
+        return True
+
+    if (
+        current_user.role == UserRole.GESTOR_GEAD
+        and request.location == EquipmentLocation.GEAD
+    ):
+        return True
+
+    return False
+
 
 def build_maintenance_request_read(
     request: MaintenanceRequest,
@@ -38,7 +60,9 @@ def build_maintenance_request_read(
 
     return {
         "id": request.id,
+        "equipment_id": request.equipment_id,
         "equipment_name": request.equipment_name,
+        "location": request.location,
         "symptom_description": request.symptom_description,
         "sap_order": request.sap_order,
         "status": request.status,
@@ -53,6 +77,7 @@ def build_maintenance_request_read(
         "updated_at": request.updated_at,
     }
 
+
 @router.post("/", response_model=MaintenanceRequestRead)
 def create_maintenance_request(
     data: MaintenanceRequestCreate,
@@ -65,8 +90,31 @@ def create_maintenance_request(
             detail="A ordem SAP é obrigatória para abrir uma solicitação de manutenção.",
         )
 
+    resolved_equipment_id = data.equipment_id
+    resolved_equipment_name = (data.equipment_name or "").strip()
+    resolved_location = data.location or EquipmentLocation.LAB_ELETRONICA
+
+    if resolved_equipment_id is not None:
+        equipment = session.get(Equipment, resolved_equipment_id)
+        if not equipment:
+            raise HTTPException(
+                status_code=404,
+                detail="Equipamento informado não encontrado no inventário.",
+            )
+        if not resolved_equipment_name:
+            resolved_equipment_name = equipment.name
+        resolved_location = equipment.location
+
+    if not resolved_equipment_name:
+        raise HTTPException(
+            status_code=400,
+            detail="Informe um equipamento do inventário ou o nome do equipamento.",
+        )
+
     request = MaintenanceRequest(
-        equipment_name=data.equipment_name,
+        equipment_id=resolved_equipment_id,
+        equipment_name=resolved_equipment_name,
+        location=resolved_location,
         symptom_description=data.symptom_description,
         sap_order=data.sap_order.strip(),
         requested_by_user=current_user.id,
@@ -76,15 +124,19 @@ def create_maintenance_request(
     session.commit()
     session.refresh(request)
 
+    responsible_label = (
+        "GEAD/ITF" if request.location == EquipmentLocation.GEAD else "ITF"
+    )
     create_notifications(
         session=session,
         title="Nova solicitação de manutenção",
         message=(
-            f"Uma nova solicitação de manutenção foi criada para "
-            f"{request.equipment_name} e aguarda validação do ITF."
+            f"Uma nova solicitação de manutenção ({request.location.value}) foi criada para "
+            f"{request.equipment_name} e aguarda validação ({responsible_label})."
         ),
         type="maintenance_request",
         reference_id=request.id,
+        location=request.location,
     )
 
     return build_maintenance_request_read(request, session)
@@ -93,6 +145,7 @@ def create_maintenance_request(
 @router.get("/", response_model=list[MaintenanceRequestRead])
 def list_maintenance_requests(
     status: MaintenanceRequestStatus | None = None,
+    location: EquipmentLocation | None = None,
     session: Session = Depends(get_session),
     current_user: User = Depends(require_viewer_roles),
 ):
@@ -100,6 +153,12 @@ def list_maintenance_requests(
 
     if status is not None:
         query = query.where(MaintenanceRequest.status == status)
+
+    # Escopo automático: GESTOR_GEAD vê apenas ordens do GEAD
+    if current_user.role == UserRole.GESTOR_GEAD:
+        query = query.where(MaintenanceRequest.location == EquipmentLocation.GEAD)
+    elif location is not None:
+        query = query.where(MaintenanceRequest.location == location)
 
     query = query.order_by(MaintenanceRequest.created_at.desc())
 
@@ -122,6 +181,15 @@ def get_maintenance_request(
     if not request:
         raise HTTPException(status_code=404, detail="Solicitação não encontrada.")
 
+    if (
+        current_user.role == UserRole.GESTOR_GEAD
+        and request.location != EquipmentLocation.GEAD
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Você só pode visualizar solicitações de manutenção do GEAD.",
+        )
+
     return build_maintenance_request_read(request, session)
 
 
@@ -130,12 +198,18 @@ def validate_maintenance_request(
     request_id: int,
     data: MaintenanceRequestValidate,
     session: Session = Depends(get_session),
-    current_user: User = Depends(require_itf),
+    current_user: User = Depends(require_equipment_manager_roles),
 ):
     request = session.get(MaintenanceRequest, request_id)
 
     if not request:
         raise HTTPException(status_code=404, detail="Solicitação não encontrada.")
+
+    if not can_manage_maintenance_request(current_user, request):
+        raise HTTPException(
+            status_code=403,
+            detail="Você não tem permissão para validar solicitações de manutenção deste local.",
+        )
 
     if request.status != MaintenanceRequestStatus.AGUARDANDO_VALIDACAO_ITF:
         raise HTTPException(
@@ -151,7 +225,7 @@ def validate_maintenance_request(
     if data.status not in allowed_status:
         raise HTTPException(
             status_code=400,
-            detail="Status inválido para validação pelo ITF.",
+            detail="Status inválido para validação.",
         )
 
     request.status = data.status
@@ -170,12 +244,18 @@ def technical_update_maintenance_request(
     request_id: int,
     data: MaintenanceRequestTechnicalUpdate,
     session: Session = Depends(get_session),
-    current_user: User = Depends(require_itf),
+    current_user: User = Depends(require_equipment_manager_roles),
 ):
     request = session.get(MaintenanceRequest, request_id)
 
     if not request:
         raise HTTPException(status_code=404, detail="Solicitação não encontrada.")
+
+    if not can_manage_maintenance_request(current_user, request):
+        raise HTTPException(
+            status_code=403,
+            detail="Você não tem permissão para atualizar tecnicamente solicitações de manutenção deste local.",
+        )
 
     if request.status == MaintenanceRequestStatus.AGUARDANDO_VALIDACAO_ITF:
         raise HTTPException(
