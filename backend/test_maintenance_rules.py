@@ -4,6 +4,7 @@ from sqlmodel import Session, select
 from datetime import datetime, timezone
 
 from app.db.session import engine
+from app.models.equipment import Equipment  # noqa: F401
 from app.models.maintenance_request import MaintenanceRequest
 from app.models.user import User
 from app.models.enums import MaintenanceRequestStatus, UserRole, UserArea
