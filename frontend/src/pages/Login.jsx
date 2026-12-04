@@ -19,7 +19,11 @@ function Login() {
       navigate("/dashboard");
     } catch (err) {
       console.error("Erro no login:", err);
-      setError("Credenciais inválidas");
+      if (!err?.response) {
+        setError("Sem conexão com o servidor. Verifique sua rede e tente novamente.");
+      } else {
+        setError(err?.response?.data?.detail || "Credenciais inválidas");
+      }
     }
   }
 
