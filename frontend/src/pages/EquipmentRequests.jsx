@@ -689,12 +689,12 @@ function EquipmentRequests() {
             </div>
           ) : (
             <div
-              className="table-wrapper"
+              className="table-wrapper table-wrapper-cards"
               role="region"
               aria-label="Tabela de solicitações de equipamentos"
               tabIndex="0"
             >
-              <table className="table">
+              <table className="table table-responsive-cards">
                 <thead>
                   <tr>
                     <th scope="col">ID</th>
@@ -722,32 +722,33 @@ function EquipmentRequests() {
 
                     return (
                       <tr key={request.id}>
-                        <td><strong>#{request.id}</strong></td>
-                        <td>{getEquipmentNameById(request.equipment_id)}</td>
-                        <td>{getLocationLabel(request.location)}</td>
-                        <td style={{ textAlign: "center" }}>
+                        <td data-label="ID" className="table-card-id"><strong>#{request.id}</strong></td>
+                        <td data-label="Equipamento" className="table-card-title">{getEquipmentNameById(request.equipment_id)}</td>
+                        <td data-label="Local">{getLocationLabel(request.location)}</td>
+                        <td data-label="Qtd." className="table-num-cell">
                           {request.requested_quantity}
                         </td>
-                        <td style={{ textAlign: "center" }}>
+                        <td data-label="Saldo Atual" className="table-num-cell">
                           {currentQuantity !== null && currentQuantity !== undefined
                             ? currentQuantity
                             : "-"}
                         </td>
-                        <td>
+                        <td data-label="Solicitante">
                           {request.requested_by_user_name ||
                             `Usuário #${request.requested_by_user_id}`}
                         </td>
-                        <td>{request.requested_area}</td>
-                        <td>{request.justification}</td>
-                        <td>
+                        <td data-label="Área">{request.requested_area}</td>
+                        <td data-label="Justificativa">{request.justification}</td>
+                        <td data-label="Status">
                           <span className={getStatusBadgeClass(request.status)}>
                             {request.status}
                           </span>
                         </td>
-                        <td>{formatDateTime(request.withdrawn_at)}</td>
+                        <td data-label="Retirado em">{formatDateTime(request.withdrawn_at)}</td>
 
-                        <td>
+                        <td data-label="Ações" className="table-actions-cell">
                           <div
+                            className="table-actions-group"
                             style={{
                               display: "flex",
                               gap: "0.4rem",
@@ -792,7 +793,7 @@ function EquipmentRequests() {
                                 </button>
 
                                 <button
-                                  className="btn btn-secondary"
+                                  className="btn btn-danger-solid"
                                   type="button"
                                   style={{ padding: "0.3rem 0.6rem", fontSize: "0.8rem" }}
                                   onClick={() =>
@@ -930,7 +931,7 @@ function EquipmentRequests() {
                   className={
                     validationModal.status === "APROVADA"
                       ? "btn btn-primary"
-                      : "btn btn-danger"
+                      : "btn btn-danger-solid"
                   }
                   disabled={validationModal.submitting}
                 >
