@@ -53,6 +53,7 @@ class UserArea(str, Enum):
     LOGISTICA = "LOGISTICA"
     QUALIDADE = "QUALIDADE"
     ENGENHARIA = "ENGENHARIA"
+    GEAD = "GEAD"
     
 
 
