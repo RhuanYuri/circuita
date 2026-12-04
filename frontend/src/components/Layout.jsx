@@ -1,10 +1,31 @@
-import { NavLink, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import NotificationBell from "./NotificationBell";
 
 function Layout({ children }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // Fecha o drawer automaticamente ao mudar de rota
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
+
+  // Fecha o drawer ao pressionar Escape
+  useEffect(() => {
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    }
+    if (menuOpen) {
+      window.addEventListener("keydown", handleKeyDown);
+      return () => window.removeEventListener("keydown", handleKeyDown);
+    }
+  }, [menuOpen]);
 
   function handleLogout() {
     logout();
@@ -22,13 +43,32 @@ function Layout({ children }) {
 
   return (
     <div className="app-shell">
-      <aside className="sidebar">
-        <div className="sidebar-brand">
-          <h1 className="sidebar-title">Corretiva Lab</h1>
-          <p className="sidebar-subtitle">Manutenção Corretiva</p>
+      {menuOpen && (
+        <div
+          className="sidebar-backdrop"
+          onClick={() => setMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
+        <div className="sidebar-top-row">
+          <div className="sidebar-brand">
+            <h1 className="sidebar-title">Circuita</h1>
+            <p className="sidebar-subtitle">Manutenção Corretiva</p>
+          </div>
+
+          <button
+            type="button"
+            className="sidebar-close-btn"
+            onClick={() => setMenuOpen(false)}
+            aria-label="Fechar menu de navegação"
+          >
+            ×
+          </button>
         </div>
 
-        <nav className="sidebar-nav">
+        <nav className="sidebar-nav" aria-label="Navegação principal">
           <NavLink
             to="/dashboard"
             className={({ isActive }) =>
@@ -69,24 +109,42 @@ function Layout({ children }) {
 
       <div className="app-main">
         <header className="app-header">
-          <div>
-            <h2 style={{ fontSize: "1.5rem", fontWeight: 700 }}>Painel</h2>
-            <p className="page-subtitle" style={{ margin: 0 }}>
-              Acompanhe os módulos do sistema.
-            </p>
+          <div className="header-left">
+            <button
+              type="button"
+              className="menu-toggle-btn"
+              onClick={() => setMenuOpen((prev) => !prev)}
+              aria-label="Abrir menu de navegação"
+              aria-expanded={menuOpen}
+            >
+              ☰
+            </button>
+
+            <div className="header-title-group">
+              <h2 className="header-title">Painel</h2>
+              <p className="page-subtitle header-subtitle">
+                Acompanhe os módulos do sistema.
+              </p>
+            </div>
           </div>
 
           <div className="header-user">
             <NotificationBell />
 
-            <div className="user-badge">{userInitials}</div>
+            <div className="user-badge" title={user?.name || "Usuário"}>
+              {userInitials}
+            </div>
 
             <div className="header-user-info">
               <strong>{user?.name || "Usuário"}</strong>
               <span>{user?.role || "-"}</span>
             </div>
 
-            <button className="btn btn-outline" onClick={handleLogout} type="button">
+            <button
+              className="btn btn-outline header-logout-btn"
+              onClick={handleLogout}
+              type="button"
+            >
               Sair
             </button>
           </div>
