@@ -24,17 +24,42 @@ from app.api.notifications import router as notifications_router
 # Criação da aplicação web
 app = FastAPI(title=settings.app_name)
 
-# Liberação do frontend para o ip local
+
+class StripApiPrefixMiddleware:
+    """Remove o prefixo /api quando servido atrás de proxy reverso (ex.: Coolify/Traefik em dominio/api)."""
+
+    def __init__(self, asgi_app):
+        self.asgi_app = asgi_app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            path = scope.get("path", "")
+            if path == "/api":
+                scope = dict(scope, path="/", raw_path=b"/", root_path="/api")
+            elif path.startswith("/api/"):
+                new_path = path[4:]
+                scope = dict(
+                    scope,
+                    path=new_path,
+                    raw_path=new_path.encode("utf-8"),
+                    root_path="/api",
+                )
+        await self.asgi_app(scope, receive, send)
+
+
+# Liberação do frontend (local e produção)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
+        "https://circuita.yottatecnologia.com",
     ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(StripApiPrefixMiddleware)
 
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
