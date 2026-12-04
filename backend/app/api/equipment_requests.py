@@ -188,7 +188,12 @@ def list_equipment_requests(
 ):
     query = select(EquipmentRequest)
 
-    if location is not None:
+    # Escopo automático: GESTOR_GEAD vê apenas pedidos do GEAD
+    if current_user.role == UserRole.GESTOR_GEAD:
+        query = query.where(
+            EquipmentRequest.location == EquipmentLocation.GEAD
+        )
+    elif location is not None:
         query = query.where(
             EquipmentRequest.location == location
         )
